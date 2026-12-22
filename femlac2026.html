@@ -453,7 +453,7 @@ async function loadData(){
         const nota=Object.values(row).join(' ');
         monto=ficha?(nota.includes('PAGO 7000')?7000:nota.includes('PAGO 3000')?3000:CUOTA):0;
       }
-      if(email&&(ficha||est))sheetPagos[email]={monto,ficha,est:est||(monto>=CUOTA?'PAGADO':monto>0?'ABONO':''),obs,lab:row['CONFIRMACION NOMBRE COMERCIAL DEL LABORATORIO']||''};
+      if(email&&(ficha||est))sheetPagos[email]={razon:(row['NOMBRE O RAZÓN SOCIAL']||'').trim(),monto,ficha,est:est||(monto>=CUOTA?'PAGADO':monto>0?'ABONO':''),obs,lab:row['CONFIRMACION NOMBRE COMERCIAL DEL LABORATORIO']||''};
     });
 
     sheetReconoc=new Set();
@@ -522,9 +522,27 @@ function getAllLabs(){
   return [...fromSheets,...localManual.filter(l=>!del.has(l.email))];
 }
 function getNum(l){return l.num||localNums[l.email]||null;}
-function hasPago(l){const p=sheetPagos[(l.email||'').toLowerCase()];return !!p&&p.est!=='SIN FICHA'&&p.est!=='NO INSCRITO';}
+function normN(x){
+  let t=norm(x||'').replace(/[.,()\/&-]/g,' ').replace(/\s+/g,' ');
+  t=t.replace(/\b(s a s de c v|s a de c v|s de r l de c v|s c|sa de cv|sas de cv|de cv)\b/g,' ');
+  return t.replace(/\s+/g,' ').trim();
+}
+function findPago(l){
+  const k=(l.email||'').toLowerCase();
+  if(sheetPagos[k])return sheetPagos[k];
+  // respaldo: si el pago se hizo con otro correo, se une por nombre o razón social
+  const names=[l.razon,l.nombre].map(normN).filter(x=>x.length>=8);
+  if(!names.length)return null;
+  for(const e in sheetPagos){
+    const p=sheetPagos[e];
+    const pn=[p.razon,p.lab].map(normN).filter(x=>x.length>=8);
+    if(pn.some(x=>names.includes(x)))return p;
+  }
+  return null;
+}
+function hasPago(l){const p=findPago(l);return !!p&&p.est!=='SIN FICHA'&&p.est!=='NO INSCRITO';}
 function getPago(l){
-  const p=sheetPagos[(l.email||'').toLowerCase()]||null;
+  const p=findPago(l);
   if(!p||p.est==='SIN FICHA'||p.est==='NO INSCRITO')return{monto:0,ficha:p?p.ficha:'',obs:p?p.obs:'',adeudo:CUOTA,status:'SIN PAGO'};
   if(p.est==='VERIFICAR FICHA')return{...p,monto:0,adeudo:0,status:'VERIFICAR FICHA'};
   if(p.monto>=CUOTA)return{...p,adeudo:0,status:'PAGADO'};
