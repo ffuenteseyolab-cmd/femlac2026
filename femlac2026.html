@@ -443,12 +443,17 @@ async function loadData(){
     parseCSV(r2).forEach(row=>{
       const email=(row['Dirección de correo electrónico']||'').toLowerCase().trim();
       const ficha=row['ANEXAR FICHA DE DEPOSTIO']||'';
-      const nota=Object.values(row).join(' ');
-      let monto=7500;
-      if(nota.includes('PAGO 7000'))monto=7000;
-      else if(nota.includes('PAGO 3000'))monto=3000;
-      else if(!ficha)monto=0;
-      if(email&&ficha)sheetPagos[email]={monto,ficha,lab:row['CONFIRMACION NOMBRE COMERCIAL DEL LABORATORIO']||''};
+      const est=(row['ESTATUS PAGO']||'').trim().toUpperCase();
+      const montoHoja=parseFloat(String(row['MONTO SEGÚN FICHA (MXN)']||'').replace(/[^0-9.]/g,''));
+      const obs=(row['OBSERVACIONES']||'').trim();
+      let monto=0;
+      if(est==='PAGADO')monto=CUOTA;
+      else if(est==='ABONO')monto=isNaN(montoHoja)?0:montoHoja;
+      else if(!est){ // sin estatus en la hoja (registro nuevo): se asume el criterio anterior
+        const nota=Object.values(row).join(' ');
+        monto=ficha?(nota.includes('PAGO 7000')?7000:nota.includes('PAGO 3000')?3000:CUOTA):0;
+      }
+      if(email&&(ficha||est))sheetPagos[email]={monto,ficha,est:est||(monto>=CUOTA?'PAGADO':monto>0?'ABONO':''),obs,lab:row['CONFIRMACION NOMBRE COMERCIAL DEL LABORATORIO']||''};
     });
 
     sheetReconoc=new Set();
@@ -517,11 +522,13 @@ function getAllLabs(){
   return [...fromSheets,...localManual.filter(l=>!del.has(l.email))];
 }
 function getNum(l){return l.num||localNums[l.email]||null;}
-function hasPago(l){return !!sheetPagos[(l.email||'').toLowerCase()];}
+function hasPago(l){const p=sheetPagos[(l.email||'').toLowerCase()];return !!p&&p.est!=='SIN FICHA'&&p.est!=='NO INSCRITO';}
 function getPago(l){
   const p=sheetPagos[(l.email||'').toLowerCase()]||null;
-  if(!p)return{monto:0,ficha:'',adeudo:CUOTA,status:'SIN PAGO'};
+  if(!p||p.est==='SIN FICHA'||p.est==='NO INSCRITO')return{monto:0,ficha:p?p.ficha:'',obs:p?p.obs:'',adeudo:CUOTA,status:'SIN PAGO'};
+  if(p.est==='VERIFICAR FICHA')return{...p,monto:0,adeudo:0,status:'VERIFICAR FICHA'};
   if(p.monto>=CUOTA)return{...p,adeudo:0,status:'PAGADO'};
+  if(p.monto<=0)return{...p,adeudo:CUOTA,status:'SIN PAGO'};
   return{...p,adeudo:CUOTA-p.monto,status:`ABONO $${p.monto.toLocaleString()}`};
 }
 function getRecon(l){const n=getNum(l);return n?sheetReconoc.has(n):false;}
@@ -531,6 +538,7 @@ function pagoChip(l){
   const p=getPago(l);
   if(p.status==='PAGADO')return pill('PAGADO','pill-green');
   if(p.status.startsWith('ABONO'))return pill(p.status,'pill-amber');
+  if(p.status==='VERIFICAR FICHA')return pill('VERIFICAR FICHA','pill-amber');
   return pill('SIN PAGO','pill-red');
 }
 function initials(s){return(s||'').split(' ').slice(0,2).map(w=>w[0]||'').join('').toUpperCase();}
@@ -645,8 +653,10 @@ function renderStats(){
       {l:'Estados',v:new Set(all.map(l=>norm(l.estado)).filter(Boolean)).size,c:'#2478a8',s:'representados'},
     ];
   }else if(currentSection==='pagos'){
-    const adeudoT=all.reduce((s,l)=>s+getPago(l).adeudo,0);
+    const adeudoT=all.filter(l=>hasPago(l)).reduce((s,l)=>s+getPago(l).adeudo,0);
+    const porVer=all.filter(l=>getPago(l).status==='VERIFICAR FICHA').length;
     items=[
+      {l:'Por verificar ficha',v:porVer,c:'#916a00',s:'revisar en la hoja'},
       {l:'Con pago registrado',v:all.filter(l=>hasPago(l)).length,c:'#1a5f8a',s:'laboratorios'},
       {l:'Pagados completo',v:all.filter(l=>getPago(l).status==='PAGADO').length,c:'#1a7a4a',s:'$7,500'},
       {l:'Con abono',v:all.filter(l=>getPago(l).status.startsWith('ABONO')).length,c:'#916a00',s:'parcial'},
