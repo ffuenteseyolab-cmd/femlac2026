@@ -552,10 +552,14 @@ function getPago(l){
 function getRecon(l){const n=getNum(l);return n?sheetReconoc.has(n):false;}
 function getLogo(l){const n=getNum(l);return n?sheetLogos[n]:null;}
 function pill(t,c){return`<span class="pill ${c}">${t}</span>`;}
+function fichaLinks(u){
+  const a=(u||'').split(/[\s,;]+/).filter(x=>/^https?:/i.test(x));
+  return a.map((x,i)=>`<a href="${x}" target="_blank" onclick="event.stopPropagation()" style="font-size:10px;background:#d4ecf9;color:#3b9dd2;padding:2px 8px;border-radius:20px;font-weight:700;text-decoration:none;margin-right:3px">Ver${a.length>1?' '+(i+1):''} 📄</a>`).join('');
+}
 function pagoChip(l){
   const p=getPago(l);
   if(p.status==='PAGADO')return pill('PAGADO','pill-green');
-  if(p.status.startsWith('ABONO'))return pill(p.status,'pill-amber');
+  if(p.status.startsWith('ABONO'))return pill(p.status+' · DEBE $'+p.adeudo.toLocaleString(),'pill-amber');
   if(p.status==='VERIFICAR FICHA')return pill('VERIFICAR FICHA','pill-amber');
   return pill('SIN PAGO','pill-red');
 }
@@ -738,7 +742,7 @@ function renderTable(){
       if(currentSection==='pagos')extra=`
         <td>${pagoChip(l)}</td>
         <td style="font-weight:${pago.adeudo>0?700:400};color:${pago.adeudo>0?'#b83232':'#89b0c8'}">${pago.adeudo>0?'$'+pago.adeudo.toLocaleString():'—'}</td>
-        <td>${pago.ficha?`<a href="${pago.ficha}" target="_blank" onclick="event.stopPropagation()" style="font-size:10px;background:#d4ecf9;color:#3b9dd2;padding:2px 8px;border-radius:20px;font-weight:700;text-decoration:none">Ver 📄</a>`:'<span style="color:#89b0c8;font-size:10px">—</span>'}</td>`;
+        <td>${pago.ficha?fichaLinks(pago.ficha):'<span style="color:#89b0c8;font-size:10px">—</span>'}</td>`;
       if(currentSection==='reconocimientos')extra=`
         <td>${recon?pill('✓ Enviado','pill-green'):pill('Pendiente','pill-red')}</td>
         <td>${pago.status==='PAGADO'?pill('✓','pill-green'):pill('✗','pill-red')}</td>`;
@@ -809,7 +813,7 @@ function openModal(email){
   b+=`</div>`;
 
   if(l.acreditado)b+=`<div style="background:#d4ecf9;border:1px solid #aed6ef;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:#1a5f8a"><b>Áreas acreditadas:</b> ${l.acreditado}</div>`;
-  if(pago.ficha)b+=`<div style="background:#d6f2e4;border:1px solid #a0dcc0;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px">📄 <b style="color:#1a7a4a">Ficha:</b> <a href="${pago.ficha}" target="_blank" style="color:#3b9dd2">Ver en Drive</a> · <b style="color:#1a7a4a">$${pago.monto.toLocaleString()}</b></div>`;
+  if(pago.ficha||pago.obs)b+=`<div style="background:#d6f2e4;border:1px solid #a0dcc0;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px">📄 <b style="color:#1a7a4a">Ficha:</b> ${fichaLinks(pago.ficha)||'sin archivo'} · <b style="color:#1a7a4a">Pagó $${(pago.monto||0).toLocaleString()}</b>${pago.adeudo>0&&hasPago(l)?` · <b style="color:#b83232">Debe $${pago.adeudo.toLocaleString()}</b>`:''}${pago.obs?`<div style="margin-top:4px;color:#5d7f95">${pago.obs}</div>`:''}</div>`;
   if(logoD&&(logoD.logo||logoD.web))b+=`<div style="background:#f4f8fb;border:1px solid #aed6ef;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px">${logoD.logo?`<a href="${logoD.logo}" target="_blank" style="color:#3b9dd2;margin-right:12px">🖼 Logotipo</a>`:''}${logoD.web?`<a href="${logoD.web.startsWith('http')?logoD.web:'https://'+logoD.web}" target="_blank" style="color:#3b9dd2">🌐 ${logoD.web}</a>`:''}</div>`;
 
   const docs=[];
